@@ -15,9 +15,66 @@ function subscription() {
   return Buffer.from(links.join("\n")).toString("base64");
 }
 
+function clashYaml() {
+  const q = (s) => JSON.stringify(String(s));
+  const proxies = NODES.map(({ host, remark }) => [
+    `  - name: ${q(remark)}`,
+    `    type: vless`,
+    `    server: ${q(host)}`,
+    `    port: 443`,
+    `    uuid: ${q(UUID)}`,
+    `    network: ws`,
+    `    tls: true`,
+    `    udp: false`,
+    `    servername: ${q(host)}`,
+    `    client-fingerprint: chrome`,
+    `    ws-opts:`,
+    `      path: /ws`,
+    `      headers:`,
+    `        Host: ${q(host)}`,
+  ].join("\n")).join("\n");
+  const names = NODES.map(({ remark }) => `      - ${q(remark)}`).join("\n");
+  return [
+    `mixed-port: 7890`,
+    `allow-lan: false`,
+    `mode: rule`,
+    `log-level: info`,
+    `ipv6: false`,
+    `dns:`,
+    `  enable: true`,
+    `  enhanced-mode: fake-ip`,
+    `  fake-ip-range: 198.18.0.1/16`,
+    `  nameserver:`,
+    `    - https://1.1.1.1/dns-query`,
+    `    - https://8.8.8.8/dns-query`,
+    `proxies:`,
+    proxies,
+    `proxy-groups:`,
+    `  - name: "节点选择"`,
+    `    type: select`,
+    `    proxies:`,
+    `      - "自动测速"`,
+    names,
+    `  - name: "自动测速"`,
+    `    type: url-test`,
+    `    url: https://www.gstatic.com/generate_204`,
+    `    interval: 300`,
+    `    tolerance: 50`,
+    `    proxies:`,
+    names,
+    `rules:`,
+    `  - MATCH,节点选择`,
+    ``,
+  ].join("\n");
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("ok\n"); }
+  if (url.pathname === "/clash" || (url.pathname === "/sub" && url.searchParams.get("format") === "clash")) {
+    res.writeHead(200, { "content-type": "text/yaml; charset=utf-8", "cache-control": "no-store" });
+    return res.end(clashYaml());
+  }
   if (url.pathname === "/sub") { res.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" }); return res.end(subscription()); }
   res.writeHead(404); res.end("not found");
 });
