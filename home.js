@@ -150,7 +150,9 @@ function buildYaml(nodes, fronts, uuid) {
   const lines = [
     "mixed-port: 7890", "allow-lan: false", "mode: rule", "log-level: info", "ipv6: false",
     "dns:", "  enable: true", "  enhanced-mode: fake-ip", "  fake-ip-range: 198.18.0.1/16",
-    "  nameserver:", "    - https://1.1.1.1/dns-query", "    - https://8.8.8.8/dns-query",
+    "  default-nameserver:", "    - 223.5.5.5", "    - 119.29.29.29",
+    "  proxy-server-nameserver:", "    - https://223.5.5.5/dns-query", "    - https://119.29.29.29/dns-query",
+    "  nameserver:", "    - https://223.5.5.5/dns-query", "    - https://119.29.29.29/dns-query",
     "proxies:",
   ];
   for (const f of fronts) {
@@ -194,7 +196,7 @@ function buildYaml(nodes, fronts, uuid) {
     ...fronts.map((f) => `      - ${q(f.name)}`),
   );
   lines.push(
-    `  - name: "家宽自动"`, "    type: fallback", "    url: https://www.gstatic.com/generate_204",
+    `  - name: "家宽自动"`, "    type: fallback", "    url: http://www.gstatic.com/generate_204",
     "    interval: 300", "    lazy: true", "    proxies:",
     ...named.map((n) => `      - ${q(n.name)}`),
     "      - REJECT",
@@ -202,19 +204,19 @@ function buildYaml(nodes, fronts, uuid) {
   for (const c of countries) {
     lines.push(
       `  - name: ${q(c + "家宽")}`, "    type: fallback",
-      "    url: https://www.gstatic.com/generate_204", "    interval: 300", "    lazy: true", "    proxies:",
+      "    url: http://www.gstatic.com/generate_204", "    interval: 300", "    lazy: true", "    proxies:",
       ...named.filter((n) => n.cn === c).map((n) => `      - ${q(n.name)}`),
       "      - REJECT",
     );
   }
   lines.push(
     `  - name: "机房自动（稳定）"`, "    type: fallback",
-    "    url: https://www.gstatic.com/generate_204", "    interval: 300", "    lazy: true", "    proxies:",
+    "    url: http://www.gstatic.com/generate_204", "    interval: 300", "    lazy: true", "    proxies:",
     ...fronts.map((f) => `      - ${q(f.name)}`),
   );
   lines.push(
     `  - name: "前置入口"`, "    type: fallback",
-    "    url: https://www.gstatic.com/generate_204", "    interval: 300", "    lazy: true", "    proxies:",
+    "    url: http://www.gstatic.com/generate_204", "    interval: 300", "    lazy: true", "    proxies:",
     ...fronts.map((f) => `      - ${q(f.name)}`),
   );
   lines.push("rules:", "  - MATCH,节点选择", "");
