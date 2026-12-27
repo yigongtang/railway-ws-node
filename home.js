@@ -105,7 +105,7 @@ function grade(r) {
   return s >= 95 ? "A" : s >= 80 ? "B" : "C";
 }
 
-function probe(host, port, timeoutMs = 6000) {
+function probe(host, port, timeoutMs = 4000) {
   // OpenVPN-over-TCP handshake probe: send P_CONTROL_HARD_RESET_CLIENT_V2
   // and require a server control packet back, not just an open TCP port.
   return new Promise((resolve) => {
@@ -136,17 +136,16 @@ async function selectNodes(rows) {
     if (!byCountry.has(r.countryShort)) byCountry.set(r.countryShort, []);
     byCountry.get(r.countryShort).push(r);
   }
-  const selected = [];
-  for (const [cc, list] of byCountry) {
+  const perCountry = await Promise.all([...byCountry].map(async ([cc, list]) => {
     const cap = PER_COUNTRY[cc] || DEFAULT_PER_COUNTRY;
     const candidates = list.filter((r) => r.sessions <= 60 && (r.ping === 0 || r.ping <= 250)).slice(0, cap + 8);
     const probed = await Promise.all(candidates.map(async (r) => ({ r, ms: await probe(r.ep.host, r.ep.port) })));
-    const alive = probed.filter((x) => x.ms !== null)
+    return probed.filter((x) => x.ms !== null)
       .sort((a, b) => rank(b.r) - rank(a.r))
-      .slice(0, cap);
-    for (const { r, ms } of alive) selected.push({ ...r, probeMs: ms });
-  }
-  return selected;
+      .slice(0, cap)
+      .map(({ r, ms }) => ({ ...r, probeMs: ms }));
+  }));
+  return perCountry.flat();
 }
 
 const q = (s) => JSON.stringify(String(s));
