@@ -14,8 +14,8 @@ const COUNTRY_CN = {
   PH: "菲律宾", RU: "俄罗斯", UA: "乌克兰", PL: "波兰", ES: "西班牙",
   IT: "意大利", BR: "巴西", MX: "墨西哥", TR: "土耳其",
 };
-const PER_COUNTRY = { JP: 6, KR: 6 };
-const DEFAULT_PER_COUNTRY = 3;
+const PER_COUNTRY = { JP: 4, KR: 4 };
+const DEFAULT_PER_COUNTRY = 2;
 const DANGEROUS = new Set([
   "script-security", "up", "down", "route-up", "route-pre-down",
   "ipchange", "learn-address", "auth-user-pass-verify", "client-connect",
@@ -105,15 +105,24 @@ function grade(r) {
   return s >= 95 ? "A" : s >= 80 ? "B" : "C";
 }
 
-function probe(host, port, timeoutMs = 3500) {
+function probe(host, port, timeoutMs = 6000) {
+  // OpenVPN-over-TCP handshake probe: send P_CONTROL_HARD_RESET_CLIENT_V2
+  // and require a server control packet back, not just an open TCP port.
   return new Promise((resolve) => {
     const started = Date.now();
     const sock = net.connect(port, host);
-    const done = (ok) => { sock.destroy(); resolve(ok ? Date.now() - started : null); };
+    let done = false;
+    const finish = (ok) => { if (!done) { done = true; sock.destroy(); resolve(ok ? Date.now() - started : null); } };
     sock.setTimeout(timeoutMs);
-    sock.once("connect", () => done(true));
-    sock.once("timeout", () => done(false));
-    sock.once("error", () => done(false));
+    sock.once("timeout", () => finish(false));
+    sock.once("error", () => finish(false));
+    sock.once("connect", () => {
+      const session = Buffer.alloc(8);
+      for (let i = 0; i < 8; i++) session[i] = Math.floor(Math.random() * 256);
+      const payload = Buffer.concat([Buffer.from([0x38]), session]);
+      sock.write(Buffer.concat([Buffer.from([0, payload.length]), payload]));
+    });
+    sock.once("data", (d) => finish(d.length >= 3));
   });
 }
 
@@ -130,7 +139,7 @@ async function selectNodes(rows) {
   const selected = [];
   for (const [cc, list] of byCountry) {
     const cap = PER_COUNTRY[cc] || DEFAULT_PER_COUNTRY;
-    const candidates = list.slice(0, cap + 5);
+    const candidates = list.filter((r) => r.sessions <= 60 && (r.ping === 0 || r.ping <= 250)).slice(0, cap + 8);
     const probed = await Promise.all(candidates.map(async (r) => ({ r, ms: await probe(r.ep.host, r.ep.port) })));
     const alive = probed.filter((x) => x.ms !== null)
       .sort((a, b) => rank(b.r) - rank(a.r))
@@ -173,7 +182,7 @@ function buildYaml(nodes, fronts, uuid) {
   for (const n of named) {
     lines.push(
       `  - name: ${q(n.name)}`, "    type: openvpn", `    server: ${q(n.ep.host)}`,
-      `    port: ${n.ep.port}`, "    proto: tcp", "    udp: false", "    handshake-timeout: 15",
+      `    port: ${n.ep.port}`, "    proto: tcp", "    udp: false", "    handshake-timeout: 30",
     );
     if (n.ep.cipher) lines.push(`    cipher: ${n.ep.cipher}`);
     if (n.ep.auth) lines.push(`    auth: ${n.ep.auth}`);
@@ -197,26 +206,26 @@ function buildYaml(nodes, fronts, uuid) {
   );
   lines.push(
     `  - name: "家宽自动"`, "    type: fallback", "    url: http://www.gstatic.com/generate_204",
-    "    interval: 300", "    lazy: true", "    proxies:",
+    "    interval: 600", "    timeout: 15000", "    lazy: true", "    proxies:",
     ...named.map((n) => `      - ${q(n.name)}`),
     "      - REJECT",
   );
   for (const c of countries) {
     lines.push(
       `  - name: ${q(c + "家宽")}`, "    type: fallback",
-      "    url: http://www.gstatic.com/generate_204", "    interval: 300", "    lazy: true", "    proxies:",
+      "    url: http://www.gstatic.com/generate_204", "    interval: 600", "    timeout: 15000", "    lazy: true", "    proxies:",
       ...named.filter((n) => n.cn === c).map((n) => `      - ${q(n.name)}`),
       "      - REJECT",
     );
   }
   lines.push(
     `  - name: "机房自动（稳定）"`, "    type: fallback",
-    "    url: http://www.gstatic.com/generate_204", "    interval: 300", "    lazy: true", "    proxies:",
+    "    url: http://www.gstatic.com/generate_204", "    interval: 600", "    timeout: 15000", "    lazy: true", "    proxies:",
     ...fronts.map((f) => `      - ${q(f.name)}`),
   );
   lines.push(
     `  - name: "前置入口"`, "    type: fallback",
-    "    url: http://www.gstatic.com/generate_204", "    interval: 300", "    lazy: true", "    proxies:",
+    "    url: http://www.gstatic.com/generate_204", "    interval: 600", "    timeout: 15000", "    lazy: true", "    proxies:",
     ...fronts.map((f) => `      - ${q(f.name)}`),
   );
   lines.push("rules:", "  - MATCH,节点选择", "");
