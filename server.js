@@ -1,6 +1,7 @@
 const http = require("http");
 const net = require("net");
 const { WebSocketServer } = require("ws");
+const { homeYaml } = require("./home");
 
 const PORT = process.env.PORT || 8080;
 const UUID = (process.env.UUID || "00000000-0000-4000-8000-000000000000").toLowerCase();
@@ -68,12 +69,23 @@ function clashYaml() {
   ].join("\n");
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("ok\n"); }
   if (url.pathname === "/clash" || (url.pathname === "/sub" && url.searchParams.get("format") === "clash")) {
     res.writeHead(200, { "content-type": "text/yaml; charset=utf-8", "cache-control": "no-store" });
     return res.end(clashYaml());
+  }
+  if (url.pathname === "/home") {
+    try {
+      const fronts = NODES.map((n) => ({ host: n.host, name: n.remark }));
+      const { yaml } = await homeYaml(fronts, UUID);
+      res.writeHead(200, { "content-type": "text/yaml; charset=utf-8", "cache-control": "no-store" });
+      return res.end(yaml);
+    } catch {
+      res.writeHead(503, { "content-type": "text/plain" });
+      return res.end("home pool temporarily unavailable");
+    }
   }
   if (url.pathname === "/sub") { res.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" }); return res.end(subscription()); }
   res.writeHead(404); res.end("not found");
