@@ -72,15 +72,15 @@ function clashYaml() {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("ok\n"); }
-  if (url.pathname === "/clash" || (url.pathname === "/sub" && url.searchParams.get("format") === "clash")) {
-    res.writeHead(200, { "content-type": "text/yaml; charset=utf-8", "cache-control": "no-store" });
+  if (url.pathname === "/clash" || url.pathname === "/clash.yaml" || (url.pathname === "/sub" && url.searchParams.get("format") === "clash")) {
+    res.writeHead(200, { "content-type": "text/yaml; charset=utf-8", "cache-control": "no-store", "content-disposition": "attachment; filename=clash.yaml", "profile-update-interval": "6" });
     return res.end(clashYaml());
   }
-  if (url.pathname === "/home") {
+  if (url.pathname === "/home" || url.pathname === "/home.yaml") {
     try {
       const fronts = NODES.map((n) => ({ host: n.host, name: n.remark }));
       const { yaml } = await homeYaml(fronts, UUID);
-      res.writeHead(200, { "content-type": "text/yaml; charset=utf-8", "cache-control": "no-store" });
+      res.writeHead(200, { "content-type": "text/yaml; charset=utf-8", "cache-control": "no-store", "content-disposition": "attachment; filename=home.yaml", "profile-update-interval": "1" });
       return res.end(yaml);
     } catch {
       res.writeHead(503, { "content-type": "text/plain" });

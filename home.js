@@ -188,6 +188,7 @@ function buildYaml(nodes, fronts, uuid) {
   lines.push("proxy-groups:");
   lines.push(
     `  - name: "节点选择"`, "    type: select", "    proxies:",
+    `      - "机房自动（稳定）"`,
     `      - "家宽自动"`,
     ...countries.map((c) => `      - ${q(c + "家宽")}`),
     ...fronts.map((f) => `      - ${q(f.name)}`),
@@ -206,6 +207,11 @@ function buildYaml(nodes, fronts, uuid) {
       "      - REJECT",
     );
   }
+  lines.push(
+    `  - name: "机房自动（稳定）"`, "    type: fallback",
+    "    url: https://www.gstatic.com/generate_204", "    interval: 300", "    lazy: true", "    proxies:",
+    ...fronts.map((f) => `      - ${q(f.name)}`),
+  );
   lines.push(
     `  - name: "前置入口"`, "    type: fallback",
     "    url: https://www.gstatic.com/generate_204", "    interval: 300", "    lazy: true", "    proxies:",
