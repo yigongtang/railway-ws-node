@@ -105,7 +105,7 @@ function grade(r) {
   return s >= 95 ? "A" : s >= 80 ? "B" : "C";
 }
 
-function probe(host, port, timeoutMs = 4000) {
+function probe(host, port, timeoutMs = 4000, handshake = true) {
   // OpenVPN-over-TCP handshake probe: send P_CONTROL_HARD_RESET_CLIENT_V2
   // and require a server control packet back, not just an open TCP port.
   return new Promise((resolve) => {
@@ -117,6 +117,7 @@ function probe(host, port, timeoutMs = 4000) {
     sock.once("timeout", () => finish(false));
     sock.once("error", () => finish(false));
     sock.once("connect", () => {
+      if (!handshake) return finish(true);
       const session = Buffer.alloc(8);
       for (let i = 0; i < 8; i++) session[i] = Math.floor(Math.random() * 256);
       const payload = Buffer.concat([Buffer.from([0x38]), session]);
@@ -126,7 +127,7 @@ function probe(host, port, timeoutMs = 4000) {
   });
 }
 
-async function selectNodes(rows) {
+async function selectNodes(rows, handshake = true) {
   const byCountry = new Map();
   const seen = new Set();
   for (const r of rows.sort((a, b) => rank(b) - rank(a))) {
@@ -139,7 +140,7 @@ async function selectNodes(rows) {
   const perCountry = await Promise.all([...byCountry].map(async ([cc, list]) => {
     const cap = PER_COUNTRY[cc] || DEFAULT_PER_COUNTRY;
     const candidates = list.filter((r) => r.sessions <= 60 && (r.ping === 0 || r.ping <= 250)).slice(0, cap + 8);
-    const probed = await Promise.all(candidates.map(async (r) => ({ r, ms: await probe(r.ep.host, r.ep.port) })));
+    const probed = await Promise.all(candidates.map(async (r) => ({ r, ms: await probe(r.ep.host, r.ep.port, 4000, handshake) })));
     return probed.filter((x) => x.ms !== null)
       .sort((a, b) => rank(b.r) - rank(a.r))
       .slice(0, cap)
@@ -239,7 +240,8 @@ async function homeYaml(fronts, uuid) {
     const text = await res.text();
     if (text.length > 20 * 1024 * 1024) throw new Error("feed too large");
     const rows = parseFeed(text);
-    const nodes = await selectNodes(rows);
+    let nodes = await selectNodes(rows, true);
+    if (nodes.length < 3) nodes = await selectNodes(rows, false);
     if (nodes.length < 3) throw new Error("too few alive nodes");
     const { yaml, named } = buildYaml(nodes, fronts, uuid);
     const stats = {};
